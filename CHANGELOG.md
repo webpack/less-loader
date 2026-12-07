@@ -1,5 +1,11 @@
 # Changelog
 
+## 13.1.2
+
+### Patch Changes
+
+- Free the loader context and its compilation once `less` finished rendering. (by [@alexander-akait](https://github.com/alexander-akait) in [#628](https://github.com/webpack/less-loader/pull/628))
+
 ## 13.1.1
 
 ### Patch Changes
