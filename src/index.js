@@ -15,8 +15,6 @@ import {
 /** @typedef {import("./utils.js").LoaderOptions} LoaderOptions */
 /** @typedef {import("./utils.js").LessError} LessError */
 /** @typedef {import("./utils.js").SourceMap} SourceMap */
-/** @typedef {import("./utils.js").LessPlugin} LessPlugin */
-/** @typedef {import("./utils.js").LessFileManagerInstance} LessFileManagerInstance */
 
 /**
  * Webpack loader that compiles Less to CSS.
@@ -136,7 +134,7 @@ async function lessLoader(content) {
     // `reUsePluginManager` reuses it, so drop only the loader's own plugins
     // and file managers, which close over this loader context
     const { pluginManager } =
-      /** @type {{ pluginManager: { installedPlugins: LessPlugin[], fileManagers: LessFileManagerInstance[] } }} */ (
+      /** @type {{ pluginManager: { installedPlugins: import("./utils.js").LessPlugin[], fileManagers: import("./utils.js").LessFileManagerInstance[] } }} */ (
         lessOptions
       );
 
