@@ -13,10 +13,12 @@ const { gc } = /** @type {{ gc: () => void }} */ (
 const registry = new FinalizationRegistry((resolve) => resolve());
 
 /**
- * @returns {Promise<{ freed: Promise<void> }>} once the build ran and its compiler closed, a promise settled when its compilation is collected
+ * @param {string} fixture the entry
+ * @param {Record<string, unknown>} loaderOptions the loader's options
+ * @returns {Promise<{ freed: Promise<void> }>} once the build ran without errors and its compiler closed, a promise settled when its compilation is collected
  */
-const build = async () => {
-  const compiler = getCompiler("./basic.less");
+const build = async (fixture = "./basic.less", loaderOptions = {}) => {
+  const compiler = getCompiler(fixture, loaderOptions);
   /** @type {Promise<void> | undefined} */
   let freed;
 
@@ -26,7 +28,9 @@ const build = async () => {
       registry.register(compilation, resolve);
     });
   });
-  await compile(compiler);
+  const stats = await compile(compiler);
+
+  assert.deepStrictEqual(stats.compilation.errors, []);
   await new Promise((resolve) => {
     compiler.close(resolve);
   });
@@ -65,5 +69,16 @@ describe("memory leak", { timeout: 30000 }, () => {
     const { freed } = await build();
 
     assert.strictEqual(await collected(freed), true);
+  });
+
+  it("should keep a `@plugin` file manager when `less` reuses its plugin manager", async () => {
+    const options = {
+      webpackImporter: false,
+      lessOptions: { reUsePluginManager: true, syncImport: true },
+    };
+
+    await build("./reuse-plugin-manager.less", options);
+    // `less` installs a cached `@plugin` only once, so its file manager must stay
+    await build("./reuse-plugin-manager.less", options);
   });
 });
