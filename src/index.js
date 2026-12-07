@@ -45,11 +45,12 @@ async function lessLoader(content) {
     return;
   }
 
-  const { lessOptions, pendingDependencyTasks } = getLessOptions(
-    this,
-    options,
-    implementation,
-  );
+  const {
+    lessOptions,
+    pendingDependencyTasks,
+    loaderPlugins,
+    loaderFileManagers,
+  } = getLessOptions(this, options, implementation);
   const useSourceMap =
     typeof options.sourceMap === "boolean" ? options.sourceMap : this.sourceMap;
 
@@ -129,6 +130,23 @@ async function lessLoader(content) {
     // @ts-expect-error bad types
     implementation.logger.removeListener(loggerListener);
 
+    // `less` keeps the last plugin manager in a module-level variable, and
+    // `reUsePluginManager` reuses it, so drop only the loader's own plugins
+    // and file managers, which close over this loader context
+    const { pluginManager } =
+      /** @type {{ pluginManager: { installedPlugins: import("./utils.js").LessPlugin[], fileManagers: import("./utils.js").LessFileManagerInstance[] } }} */ (
+        lessOptions
+      );
+
+    // `less` installs copies of the plugin objects, which share their `install`
+    const loaderInstalls = loaderPlugins.map((plugin) => plugin.install);
+
+    pluginManager.installedPlugins = pluginManager.installedPlugins.filter(
+      (plugin) => !loaderInstalls.includes(plugin.install),
+    );
+    pluginManager.fileManagers = pluginManager.fileManagers.filter(
+      (fileManager) => !loaderFileManagers.includes(fileManager),
+    );
     // @ts-expect-error we need it to reset loader context
     delete lessOptions.pluginManager.webpackLoaderContext;
     // @ts-expect-error we need it to reset loader context

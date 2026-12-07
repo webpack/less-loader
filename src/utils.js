@@ -60,12 +60,14 @@ const MODULE_REQUEST_REGEX = /^[^?]*~/;
  * @param {LoaderContext} loaderContext loader context
  * @param {Less} implementation implementation
  * @param {Promise<void>[]} pendingDependencyTasks pending dependency tasks
+ * @param {LessFileManagerInstance[]} loaderFileManagers receives each file manager the plugin installs
  * @returns {LessPlugin} less plugin
  */
 function createWebpackLessPlugin(
   loaderContext,
   implementation,
   pendingDependencyTasks,
+  loaderFileManagers,
 ) {
   const lessOptions =
     /** @type {LoaderOptions} */
@@ -284,7 +286,10 @@ function createWebpackLessPlugin(
      * @param {PluginManager} pluginManager plugin manager
      */
     install(less, pluginManager) {
-      pluginManager.addFileManager(new WebpackFileManager());
+      const fileManager = new WebpackFileManager();
+
+      loaderFileManagers.push(fileManager);
+      pluginManager.addFileManager(fileManager);
     },
     minVersion: [3, 0, 0],
   };
@@ -295,7 +300,7 @@ function createWebpackLessPlugin(
  * @param {LoaderContext} loaderContext loader context
  * @param {LoaderOptions} loaderOptions loader options
  * @param {Less} implementation implementation
- * @returns {{ lessOptions: LessOptions, pendingDependencyTasks: Promise<void>[] }} implementation and pending tasks
+ * @returns {{ lessOptions: LessOptions, pendingDependencyTasks: Promise<void>[], loaderPlugins: LessPlugin[], loaderFileManagers: LessFileManagerInstance[] }} implementation, pending tasks, and the plugins and file managers the loader adds
  */
 function getLessOptions(loaderContext, loaderOptions, implementation) {
   const options =
@@ -324,6 +329,11 @@ function getLessOptions(loaderContext, loaderOptions, implementation) {
 
   /** @type {LessPlugin[]} */
   const plugins = [...(lessOptions.plugins || [])];
+  // what the loader adds, so it can remove only its own once `less` is done
+  /** @type {LessPlugin[]} */
+  const loaderPlugins = [];
+  /** @type {LessFileManagerInstance[]} */
+  const loaderFileManagers = [];
   const shouldUseWebpackImporter =
     typeof loaderOptions.webpackImporter === "boolean" ||
     loaderOptions.webpackImporter === "only"
@@ -331,16 +341,17 @@ function getLessOptions(loaderContext, loaderOptions, implementation) {
       : true;
 
   if (shouldUseWebpackImporter) {
-    plugins.unshift(
+    loaderPlugins.push(
       createWebpackLessPlugin(
         loaderContext,
         implementation,
         pendingDependencyTasks,
+        loaderFileManagers,
       ),
     );
   }
 
-  plugins.unshift({
+  loaderPlugins.unshift({
     /**
      * @param {Less} less less
      * @param {PluginManager} pluginManager plugin manager
@@ -353,9 +364,14 @@ function getLessOptions(loaderContext, loaderOptions, implementation) {
     },
   });
 
-  lessOptions.plugins = plugins;
+  lessOptions.plugins = [...loaderPlugins, ...plugins];
 
-  return { lessOptions, pendingDependencyTasks };
+  return {
+    lessOptions,
+    pendingDependencyTasks,
+    loaderPlugins,
+    loaderFileManagers,
+  };
 }
 
 /**

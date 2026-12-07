@@ -90,7 +90,7 @@ export function getLessImplementation(
  * @param {LoaderContext} loaderContext loader context
  * @param {LoaderOptions} loaderOptions loader options
  * @param {Less} implementation implementation
- * @returns {{ lessOptions: LessOptions, pendingDependencyTasks: Promise<void>[] }} implementation and pending tasks
+ * @returns {{ lessOptions: LessOptions, pendingDependencyTasks: Promise<void>[], loaderPlugins: LessPlugin[], loaderFileManagers: LessFileManagerInstance[] }} implementation, pending tasks, and the plugins and file managers the loader adds
  */
 export function getLessOptions(
   loaderContext: LoaderContext,
@@ -99,6 +99,8 @@ export function getLessOptions(
 ): {
   lessOptions: LessOptions;
   pendingDependencyTasks: Promise<void>[];
+  loaderPlugins: LessPlugin[];
+  loaderFileManagers: LessFileManagerInstance[];
 };
 /**
  * @param {string} url url
