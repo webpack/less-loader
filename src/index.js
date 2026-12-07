@@ -129,6 +129,12 @@ async function lessLoader(content) {
     // @ts-expect-error bad types
     implementation.logger.removeListener(loggerListener);
 
+    // `less` keeps the last plugin manager in a module-level variable, so drop
+    // the plugins and file managers that close over this loader context
+    // @ts-expect-error bad types
+    lessOptions.pluginManager.installedPlugins = [];
+    // @ts-expect-error bad types
+    lessOptions.pluginManager.fileManagers = [];
     // @ts-expect-error we need it to reset loader context
     delete lessOptions.pluginManager.webpackLoaderContext;
     // @ts-expect-error we need it to reset loader context
