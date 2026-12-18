@@ -280,10 +280,10 @@ function createWebpackLessPlugin(
 
       // Less tries the current directory, then `paths`, in order: a file created
       // in one tried before the found file would shadow it
-      const name =
-        options.ext && !path.extname(filename)
-          ? filename + options.ext
-          : filename;
+      const name = options.ext
+        ? // @ts-expect-error bad types in less
+          this.tryAppendExtension(filename, options.ext)
+        : filename;
 
       for (const directory of [currentDirectory, ...(options.paths || [])]) {
         const candidate = path.resolve(directory, name);
