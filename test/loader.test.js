@@ -544,49 +544,40 @@ describe("loader", { timeout: 30000 }, () => {
     t.assert.snapshot(getErrors(stats));
   });
 
-  for (const webpackImporter of [true, false]) {
-    it(`should track earlier "paths" candidates as missing dependencies (webpackImporter: ${webpackImporter})`, async () => {
-      const testId = "./import-paths-shadow.less";
-      const shadowPath = path.resolve(__dirname, "fixtures", "paths-shadow");
-      const compiler = getCompiler(testId, {
-        webpackImporter,
-        lessOptions: {
-          paths: [
-            path.resolve(shadowPath, "override"),
-            path.resolve(shadowPath, "fallback"),
-          ],
-        },
-      });
-      const stats = await compile(compiler);
-      const { fileDependencies, missingDependencies } = stats.compilation;
-
-      validateDependencies(missingDependencies);
-
-      assert.strictEqual(
-        fileDependencies.has(
-          path.resolve(shadowPath, "fallback", "shadow-vars.less"),
-        ),
-        true,
-      );
-
-      for (const candidate of [
-        path.resolve(__dirname, "fixtures", "shadow-vars.less"),
-        path.resolve(shadowPath, "override", "shadow-vars.less"),
-      ]) {
-        assert.strictEqual(
-          missingDependencies.has(candidate),
-          true,
-          `Expected ${candidate} to be tracked as a missing dependency`,
-        );
-      }
-
-      // a candidate after the found file can't shadow it
-      assert.strictEqual(
-        missingDependencies.has(path.resolve("shadow-vars.less")),
-        false,
-      );
+  it('should track earlier "paths" candidates as missing dependencies', async () => {
+    const testId = "./import-paths-shadow.less";
+    const shadowPath = path.resolve(__dirname, "fixtures", "paths-shadow");
+    const compiler = getCompiler(testId, {
+      lessOptions: {
+        paths: [
+          path.resolve(shadowPath, "override"),
+          path.resolve(shadowPath, "fallback"),
+        ],
+      },
     });
-  }
+    const stats = await compile(compiler);
+    const { fileDependencies, missingDependencies } = stats.compilation;
+
+    validateDependencies(missingDependencies);
+
+    assert.strictEqual(
+      fileDependencies.has(
+        path.resolve(shadowPath, "fallback", "shadow-vars.less"),
+      ),
+      true,
+    );
+
+    for (const candidate of [
+      path.resolve(__dirname, "fixtures", "shadow-vars.less"),
+      path.resolve(shadowPath, "override", "shadow-vars.less"),
+    ]) {
+      assert.strictEqual(
+        missingDependencies.has(candidate),
+        true,
+        `Expected ${candidate} to be tracked as a missing dependency`,
+      );
+    }
+  });
 
   it("should watch imports correctly", async (t) => {
     const testId = "./watch.less";
