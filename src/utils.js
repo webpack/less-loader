@@ -55,6 +55,149 @@ const IS_MODULE_IMPORT =
   /^~([^/]+|[^/]+\/|@[^/]+[/][^/]+|@[^/]+\/?|@[^/]+[/][^/]+\/)$/;
 const MODULE_REQUEST_REGEX = /^[^?]*~/;
 
+// Same test as Less's `UrlFileManager#supports`
+const IS_LESS_URL = /^(?:https?:)?\/\//i;
+
+/**
+ * Creates a subclass of Less's file manager that tracks, as missing dependencies,
+ * the files Less tried before the one it loaded, so that creating one of them invalidates the module.
+ * @param {LoaderContext} loaderContext loader context
+ * @param {Less} implementation implementation
+ * @returns {LessFileManager} file manager class
+ */
+function createTrackingFileManager(loaderContext, implementation) {
+  // @ts-expect-error bad types in less
+  return class TrackingFileManager extends implementation.FileManager {
+    /**
+     * @param {string} filename filename
+     * @param {string} currentDirectory current directory
+     * @returns {boolean} true when filename is supported, otherwise false
+     */
+    supports(filename, currentDirectory) {
+      return !IS_LESS_URL.test(filename) && !IS_LESS_URL.test(currentDirectory);
+    }
+
+    /**
+     * Mirrors the lookup order of Less's node file manager: the current directory,
+     * then `paths`, then `.`, each with every prefix and the extension appended.
+     * @param {string} filename filename
+     * @param {string} currentDirectory current directory
+     * @param {LoadFileOptions} options options
+     * @param {string=} foundFilename the file Less loaded, `undefined` when none was found
+     */
+    addMissingDependencies(filename, currentDirectory, options, foundFilename) {
+      const { paths: lessPaths, prefixes = [""], ext } =
+        /** @type {LoadFileOptions & { paths?: string[], prefixes?: string[], ext?: string }} */
+        (options || {});
+      const isAbsoluteFilename = this.isPathAbsolute(filename);
+      const paths = isAbsoluteFilename
+        ? [""]
+        : [currentDirectory, ...(lessPaths || [])];
+
+      if (!isAbsoluteFilename && !paths.includes(".")) {
+        paths.push(".");
+      }
+
+      // @ts-expect-error bad types in less
+      const fileParts = this.extractUrlParts(filename);
+      const found =
+        foundFilename && path.normalize(path.resolve(foundFilename));
+      /** @type {string[]} */
+      const candidates = [];
+
+      for (const item of paths) {
+        for (const prefix of prefixes) {
+          let candidate = fileParts.rawPath + prefix + fileParts.filename;
+
+          if (item) {
+            candidate = item.startsWith("#")
+              ? item.slice(1) + candidate
+              : path.join(item, candidate);
+          }
+
+          if (ext) {
+            // @ts-expect-error bad types in less
+            candidate = this.tryAppendExtension(candidate, ext);
+          }
+
+          candidate = path.normalize(path.resolve(candidate));
+
+          if (candidate === found) {
+            for (const missing of candidates) {
+              loaderContext.addMissingDependency(missing);
+            }
+
+            return;
+          }
+
+          candidates.push(candidate);
+        }
+      }
+
+      // a file found outside these candidates (a `require.resolve` hit) leaves
+      // their order unknown, so only a failed lookup tracks every candidate
+      if (!found) {
+        for (const missing of candidates) {
+          loaderContext.addMissingDependency(missing);
+        }
+      }
+    }
+
+    /**
+     * @param {string} filename filename
+     * @param {string} currentDirectory current directory
+     * @param {LoadFileOptions} options options
+     * @param {Environment} environment environment
+     * @returns {Promise<LoadFileResult> | LoadFileResult} loaded file, synchronously when `options.syncImport` is set
+     */
+    // @ts-expect-error bad types in less, its `loadFile` is synchronous with `syncImport`
+    loadFile(filename, currentDirectory, options, environment) {
+      const result = super.loadFile(
+        filename,
+        currentDirectory,
+        options,
+        environment,
+      );
+
+      if (
+        options &&
+        /** @type {{ syncImport?: boolean }} */ (options).syncImport
+      ) {
+        const syncResult = /** @type {LoadFileResult} */ (
+          /** @type {unknown} */ (result)
+        );
+
+        this.addMissingDependencies(
+          filename,
+          currentDirectory,
+          options,
+          syncResult && syncResult.filename,
+        );
+
+        return syncResult;
+      }
+
+      return result.then(
+        (loaded) => {
+          this.addMissingDependencies(
+            filename,
+            currentDirectory,
+            options,
+            loaded.filename,
+          );
+
+          return loaded;
+        },
+        (error) => {
+          this.addMissingDependencies(filename, currentDirectory, options);
+
+          throw error;
+        },
+      );
+    }
+  };
+}
+
 /**
  * Creates a Less plugin that uses webpack's resolving engine that is provided by the loaderContext.
  * @param {LoaderContext} loaderContext loader context
@@ -81,7 +224,10 @@ function createWebpackLessPlugin(
     preferRelative: true,
   });
 
-  class WebpackFileManager extends implementation.FileManager {
+  class WebpackFileManager extends createTrackingFileManager(
+    loaderContext,
+    implementation,
+  ) {
     /**
      * @param {string} filename filename
      * @returns {boolean} true when filename is supported, otherwise false
@@ -349,6 +495,27 @@ function getLessOptions(loaderContext, loaderOptions, implementation) {
         loaderFileManagers,
       ),
     );
+  } else {
+    const TrackingFileManager = createTrackingFileManager(
+      loaderContext,
+      implementation,
+    );
+
+    loaderPlugins.push({
+      /**
+       * @param {Less} less less
+       * @param {PluginManager} pluginManager plugin manager
+       */
+      install(less, pluginManager) {
+        const fileManager = new TrackingFileManager();
+
+        loaderFileManagers.push(fileManager);
+        // stands in for Less's own file manager, so any other one takes precedence
+        // @ts-expect-error bad types in less
+        pluginManager.fileManagers.unshift(fileManager);
+      },
+      minVersion: [3, 0, 0],
+    });
   }
 
   loaderPlugins.unshift({
