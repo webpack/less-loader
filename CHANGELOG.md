@@ -1,5 +1,11 @@
 # Changelog
 
+## 13.1.3
+
+### Patch Changes
+
+- Track the files Less tried before the one it imported as missing dependencies, so adding a file to an earlier `lessOptions.paths` directory invalidates the persistent cache and triggers a watch rebuild. (by [@alexander-akait](https://github.com/alexander-akait) in [#631](https://github.com/webpack/less-loader/pull/631))
+
 ## 13.1.2
 
 ### Patch Changes
