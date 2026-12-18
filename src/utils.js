@@ -270,11 +270,30 @@ function createWebpackLessPlugin(
         return super.loadFile(result, currentDirectory, options, environment);
       }
 
-      const absoluteFilename = path.isAbsolute(result.filename)
-        ? result.filename
-        : path.resolve(".", result.filename);
+      const absoluteFilename = path.normalize(
+        path.isAbsolute(result.filename)
+          ? result.filename
+          : path.resolve(".", result.filename),
+      );
 
-      loaderContext.addDependency(path.normalize(absoluteFilename));
+      loaderContext.addDependency(absoluteFilename);
+
+      // Less tries the current directory, then `paths`, in order: a file created
+      // in one tried before the found file would shadow it
+      const name = options.ext
+        ? // @ts-expect-error bad types in less
+          this.tryAppendExtension(filename, options.ext)
+        : filename;
+
+      for (const directory of [currentDirectory, ...(options.paths || [])]) {
+        const candidate = path.resolve(directory, name);
+
+        if (candidate === absoluteFilename) {
+          break;
+        }
+
+        loaderContext.addMissingDependency(candidate);
+      }
 
       return result;
     }
